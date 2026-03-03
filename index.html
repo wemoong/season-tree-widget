@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Season Tree Widget</title>
+  <style>
+    :root{
+      --bg: transparent;
+      --trunk: #7a4b2a;
+      --leaf: #4caf50;
+      --accent: #ffb300;
+      --snow: rgba(255,255,255,.0);
+      --ground: rgba(0,0,0,.08);
+      --bloom: rgba(255,105,180,.0);
+    }
+
+    html,body{height:100%;margin:0;}
+    body{
+      display:grid; place-items:center;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", sans-serif;
+    }
+
+    .wrap{
+      width:min(520px, 92vw);
+      aspect-ratio: 16/9;
+      border-radius: 18px;
+      position: relative;
+      overflow:hidden;
+      background: linear-gradient(180deg, rgba(0,0,0,.02), rgba(0,0,0,.00));
+    }
+
+    .label{
+      position:absolute; left:14px; top:12px;
+      font-size:13px; opacity:.7;
+      background: rgba(255,255,255,.55);
+      border: 1px solid rgba(0,0,0,.06);
+      padding:6px 10px; border-radius: 999px;
+      backdrop-filter: blur(6px);
+    }
+
+    .scene{
+      width:100%; height:100%;
+      display:grid; place-items:center;
+      position:relative;
+    }
+
+    /* 바람에 흔들리는 효과 */
+    .tree{
+      width: 58%;
+      max-width: 320px;
+      transform-origin: 50% 95%;
+      animation: sway 3.8s ease-in-out infinite;
+      filter: drop-shadow(0 10px 18px rgba(0,0,0,.12));
+    }
+    @keyframes sway{
+      0%,100%{ transform: rotate(-1.4deg) translateY(0); }
+      50%{ transform: rotate(1.6deg) translateY(1px); }
+    }
+
+    .ground{
+      position:absolute; bottom:8%; left:50%;
+      transform: translateX(-50%);
+      width: 72%;
+      height: 12%;
+      background: radial-gradient(ellipse at center, var(--ground), rgba(0,0,0,0));
+      border-radius: 999px;
+      opacity: .9;
+    }
+
+    /* 눈/꽃 파티클 */
+    .fx{
+      position:absolute; inset:0;
+      pointer-events:none;
+    }
+    .dot{
+      position:absolute;
+      width:8px; height:8px;
+      border-radius: 999px;
+      background: var(--snow);
+      opacity: .9;
+      animation: fall linear infinite;
+    }
+    .dot.bloom{
+      background: var(--bloom);
+      width:7px; height:7px;
+      animation: fall linear infinite, drift ease-in-out infinite;
+    }
+    @keyframes fall{
+      from{ transform: translateY(-15%); }
+      to{ transform: translateY(120%); }
+    }
+    @keyframes drift{
+      0%,100%{ margin-left: 0px; }
+      50%{ margin-left: 16px; }
+    }
+
+    /* SVG 색상 매핑 */
+    .trunk{ fill: var(--trunk); }
+    .leaf{ fill: var(--leaf); transition: fill .8s ease; }
+    .accent{ fill: var(--accent); opacity:.95; }
+  </style>
+</head>
+<body>
+  <div class="wrap" aria-label="Season Tree Widget">
+    <div class="label" id="label">계절: -</div>
+    <div class="scene">
+      <!-- 심플한 나무 SVG -->
+      <svg class="tree" viewBox="0 0 400 400" role="img" aria-label="tree">
+        <!-- 줄기 -->
+        <path class="trunk" d="M185 330
+          C185 290 160 275 160 245
+          C160 220 175 210 178 190
+          C182 165 165 150 165 125
+          C165 85 195 65 200 65
+          C205 65 235 85 235 125
+          C235 150 218 165 222 190
+          C225 210 240 220 240 245
+          C240 275 215 290 215 330
+          Z"/>
+        <!-- 잎(큰 덩어리) -->
+        <circle class="leaf" cx="200" cy="120" r="85"/>
+        <circle class="leaf" cx="135" cy="155" r="60"/>
+        <circle class="leaf" cx="265" cy="155" r="60"/>
+        <circle class="leaf" cx="170" cy="185" r="58"/>
+        <circle class="leaf" cx="230" cy="185" r="58"/>
+
+        <!-- 가을 포인트(열매/낙엽 느낌) -->
+        <circle class="accent" cx="150" cy="150" r="6"/>
+        <circle class="accent" cx="255" cy="140" r="5"/>
+        <circle class="accent" cx="205" cy="205" r="6"/>
+      </svg>
+
+      <div class="ground"></div>
+      <div class="fx" id="fx"></div>
+    </div>
+  </div>
+
+<script>
+  // --- 설정: 한국(북반구) 기준 계절 계산 ---
+  function getSeason(d = new Date()) {
+    const m = d.getMonth() + 1; // 1-12
+    // (대충) 3-5 봄, 6-8 여름, 9-11 가을, 12-2 겨울
+    if (m >= 3 && m <= 5) return "spring";
+    if (m >= 6 && m <= 8) return "summer";
+    if (m >= 9 && m <= 11) return "autumn";
+    return "winter";
+  }
+
+  // URL 파라미터: ?bg=transparent 또는 ?bg=ffffff
+  function getBgParam(){
+    const p = new URLSearchParams(location.search);
+    const bg = p.get("bg");
+    if(!bg) return "transparent";
+    if(bg === "transparent") return "transparent";
+    return "#" + bg.replace("#","");
+  }
+
+  const SEASON_STYLE = {
+    spring: {
+      label: "봄",
+      vars: {
+        "--leaf": "#63c16b",
+        "--accent": "#ff6fae",
+        "--snow": "rgba(255,255,255,0)",
+        "--bloom": "rgba(255,105,180,.85)",
+        "--ground": "rgba(0,0,0,.08)"
+      },
+      fx: "bloom"
+    },
+    summer: {
+      label: "여름",
+      vars: {
+        "--leaf": "#2fbf71",
+        "--accent": "#ffd166",
+        "--snow": "rgba(255,255,255,0)",
+        "--bloom": "rgba(255,105,180,0)",
+        "--ground": "rgba(0,0,0,.10)"
+      },
+      fx: null
+    },
+    autumn: {
+      label: "가을",
+      vars: {
+        "--leaf": "#e07a2f",
+        "--accent": "#ffd166",
+        "--snow": "rgba(255,255,255,0)",
+        "--bloom": "rgba(255,105,180,0)",
+        "--ground": "rgba(0,0,0,.10)"
+      },
+      fx: "leaf"
+    },
+    winter: {
+      label: "겨울",
+      vars: {
+        "--leaf": "#cfd8dc",
+        "--accent": "#90caf9",
+        "--snow": "rgba(255,255,255,.92)",
+        "--bloom": "rgba(255,105,180,0)",
+        "--ground": "rgba(0,0,0,.06)"
+      },
+      fx: "snow"
+    }
+  };
+
+  function applySeason(season){
+    const root = document.documentElement;
+    const style = SEASON_STYLE[season];
+
+    document.getElementById("label").textContent = `계절: ${style.label}`;
+
+    // 배경 파라미터 적용
+    root.style.setProperty("--bg", getBgParam());
+
+    // CSS 변수 적용
+    Object.entries(style.vars).forEach(([k,v]) => root.style.setProperty(k,v));
+
+    // 파티클 생성
+    const fx = document.getElementById("fx");
+    fx.innerHTML = "";
+    if(!style.fx) return;
+
+    const count = (style.fx === "snow") ? 28 : 18;
+    for(let i=0;i<count;i++){
+      const d = document.createElement("div");
+      d.className = "dot" + (style.fx === "bloom" ? " bloom" : "");
+      d.style.left = Math.random()*100 + "%";
+      d.style.top = (-10 - Math.random()*40) + "%";
+      const dur = (style.fx === "snow" ? 6 : 4) + Math.random()*5;
+      d.style.animationDuration = dur + "s";
+      d.style.animationDelay = (-Math.random()*dur) + "s";
+      d.style.opacity = (0.35 + Math.random()*0.55).toFixed(2);
+      const size = (5 + Math.random()*6).toFixed(1);
+      d.style.width = size + "px";
+      d.style.height = size + "px";
+      fx.appendChild(d);
+    }
+  }
+
+  // 초기 적용 + 자정 넘어가면 갱신
+  function init(){
+    applySeason(getSeason(new Date()));
+    // 매 10분마다 체크해서 계절 바뀌면 반영 (단순)
+    let last = getSeason(new Date());
+    setInterval(() => {
+      const now = getSeason(new Date());
+      if(now !== last){
+        last = now;
+        applySeason(now);
+      }
+    }, 10 * 60 * 1000);
+  }
+  init();
+</script>
+</body>
+</html>
